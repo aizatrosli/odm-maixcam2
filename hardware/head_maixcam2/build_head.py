@@ -83,6 +83,7 @@ M2_TRIPOD_DEPTH = 4.56          # usable thread depth of that nut
 M2_TF_X, M2_TF_Y = (12.8, 24.5), (0.7, 2.3)       # TF slot in the bottom face
 M2_SWITCH_X, M2_SWITCH_Y = (-18.9, -8.7), (-5.3, 1.1)  # power switch on the top face
 M2_HEADER_X, M2_HEADER_Z = (14.13, 29.91), (9.85, 17.25)  # both 2x6 headers, +-x, open toward -y
+M2_CASE_SCREWS = (27.85, 20.1)  # 4 M2 case screws at (+-x, +-z), heads on the front cover
 M2_GLASS_Z = (-23.36, 23.36)    # screen cover glass (63.3 x 46.8), centred on x = z = 0
 M2_ACTIVE = (48.96, 36.72)      # 2.4" 640x480 active area (assumed centred on the glass)
 # -x end: Type-C at y -4.6..-1.5 / z -14.8..-6, 6-pin 1.25 mm at y -6..2 / z -5..6
@@ -130,6 +131,8 @@ class Params:
     win_h_half: float = 45.0    # lens window half-angles, a little over the lens FOV
     win_v_half: float = 31.0
     switch_slot: bool = True
+    screw_tab: float = 2.5      # tabs for the two lower case screws (longer M2 screws through them)
+    tie_slot: tuple = (3.2, 1.8)  # cable-tie slot (along the cable, across it), pairs 7 mm apart
 
     def ext(self) -> float:
         if self.extend >= 0:
@@ -320,7 +323,8 @@ def head_screen_face(p, h: Manifold, head_t: trimesh.Trimesh, pl: Placement, fac
     # screen: a pocket the case pushes into from behind, and a lip in front of the glass
     cy, cz = pl.Y(0.0), pl.Z(0.0)
     w = M2_X[1] - M2_X[0] + 2 * p.clear
-    z0, z1 = pl.Z(M2_Z[0]) - p.clear, pl.Z(M2_Z[1]) + p.clear
+    # open at the bottom, so the head slides down over the board already screwed to the sheet
+    z0, z1 = SHEET_BOTTOM - 1.0, pl.Z(M2_Z[1]) + p.clear
     h = h - box(face_inner - 1.0, face_outer - p.lip, cy - w / 2, cy + w / 2, z0, z1)
     h = h - rounded_rect_x(face_outer - p.lip - 0.5, face_outer + 1.0, cy, cz, p.lip_window[0], p.lip_window[1], 2.0)
     return h
@@ -356,15 +360,36 @@ def camera_pod(p, cam: Placement, face_outer: float, top_z: float):
     return body, cuts, cap
 
 
+NECK_HOLE = ((20.0, 0.0), 49.9)  # big hole in the bottom sheet the neck comes up through (stock x)
+
+
+def tie_points(p: Params, pl: Placement) -> list:
+    """Cable-tie anchors on the bottom sheet, from the board to the neck opening.
+    (x, y, along) with `along` the cable direction: 'x' or 'y'."""
+    hole_front = NECK_HOLE[0][0] + NECK_HOLE[1]
+    back = min(pl.X(M2_Y[0]), pl.X(M2_Y[1]))     # rear face of the board
+    usb_y = pl.Y(M2_X[0]) + np.sign(pl.Y(M2_X[0])) * 9.0  # beside the Type-C end
+    pts = [(back - 7.0, 0.0, "x"), (hole_front + 7.0, 0.0, "x"), (back - 7.0, usb_y, "x")]
+    if p.layout == "case_closed":
+        # header wires come off the front of the board and go round its sides
+        mid = (pl.X(M2_Y[0]) + pl.X(M2_Y[1])) / 2
+        side = abs(pl.Y(M2_X[0])) + 9.0
+        pts += [(mid, side, "x"), (mid, -side, "x")]
+    return pts
+
+
 def build_sheet(p: Params, sheet: trimesh.Trimesh, pl: Placement) -> Manifold:
-    s = to_manifold(stretch(sheet, p.stretch_at, p.ext()))
+    st = stretch(sheet, p.stretch_at, p.ext())
+    s = to_manifold(st)
+    sheet_front = float(st.vertices[:, 0].max())
     xs = sorted((pl.X(M2_Y[0]), pl.X(M2_Y[1])))           # board extent in x
     ys = sorted((pl.Y(M2_X[0]), pl.Y(M2_X[1])))
     zb = pl.Z(M2_Z[0])                                     # board bottom
     c, t = p.clear, p.fence_t
-    add = [box(xs[0] + 1.0, xs[1] - 1.0, ys[0] + 2.0, ys[1] - 2.0, SHEET_TOP - 0.5, zb)]  # pad
+    add = [box(xs[0] + 1.0, min(xs[1] - 1.0, sheet_front - 0.3), ys[0] + 2.0, ys[1] - 2.0, SHEET_TOP - 0.5, zb)]  # pad
     # side fences on the screen half (the Type-C / 1.25 mm ports are on the cover half of one side)
-    fx = (pl.X(13.84), pl.X(3.0))
+    fx = span(pl.X(13.84), pl.X(3.0))
+    fx = (fx[0], min(fx[1], sheet_front - 0.3))
     add += [box(*fx, ys[1] + c, ys[1] + c + t, SHEET_TOP - 0.5, zb + p.fence_h),
             box(*fx, ys[0] - c - t, ys[0] - c, SHEET_TOP - 0.5, zb + p.fence_h)]
     # low stop at the front cover, between the microphones
@@ -374,11 +399,30 @@ def build_sheet(p: Params, sheet: trimesh.Trimesh, pl: Placement) -> Manifold:
         # stop at the screen side, below the glass (in screen_face the face itself holds it)
         xg = pl.X(M2_Y[1])
         add.append(box(xg - c, xg - c - t, -20.0, 20.0, SHEET_TOP - 0.5, zb + (M2_GLASS_Z[0] - M2_Z[0]) - 0.2))
+    # tabs for the two lower case screws: with the tripod screw, the board is held at 3 points
+    cx0, cx1 = span(pl.X(M2_Y[0]) + pl.s * 0.05, pl.X(M2_Y[0]) + pl.s * (0.05 + p.screw_tab))
+    sz = pl.Z(-M2_CASE_SCREWS[1])
+    holes = []
+    if p.screw_tab > 0:
+        for sx in (1, -1):
+            sy = pl.Y(sx * M2_CASE_SCREWS[0])
+            add.append(box(cx0, cx1, sy - 4.5, sy + 4.5, SHEET_TOP - 0.5, sz + 4.5))
+            holes.append(cyl("x", (sy, sz), cx0 - 1.0, cx1 + 1.0, 2.4))
     tx, ty = pl.X(M2_TRIPOD_XY[1]), pl.Y(M2_TRIPOD_XY[0])
     add.append(cyl("z", (tx, ty), SHEET_BOTTOM - p.boss_below, SHEET_BOTTOM + 0.5, 12.0))
     for a in add:
         s = s + a
+    for hl in holes:
+        s = s - hl
     s = s - cyl("z", (tx, ty), SHEET_BOTTOM - p.boss_below - 1, zb + 1, p.tripod_hole)
+    # cable-tie slots: a pair per anchor, the tie goes down one and up the other
+    a_, b_ = p.tie_slot
+    for x, y, along in tie_points(p, pl):
+        for k in (-3.5, 3.5):
+            if along == "x":
+                s = s - box(x - a_ / 2, x + a_ / 2, y + k - b_ / 2, y + k + b_ / 2, SHEET_BOTTOM - 1, SHEET_TOP + 1)
+            else:
+                s = s - box(x + k - b_ / 2, x + k + b_ / 2, y - a_ / 2, y + a_ / 2, SHEET_BOTTOM - 1, SHEET_TOP + 1)
     # TF card access from below
     s = s - box(*span(pl.X(M2_TF_Y[0]), pl.X(M2_TF_Y[1]), 2.0),
                 *span(pl.Y(M2_TF_X[0]), pl.Y(M2_TF_X[1]), 1.0), SHEET_BOTTOM - 5, zb + 0.5)
@@ -510,7 +554,34 @@ def build(p: Params, out: Path, check: bool = True, previews: bool = True) -> di
         origin = cam.pt(M2_LENS_XZ[0], CAM_Y[0] + 0.5, M2_LENS_XZ[1])
         board_w, cam_w = pl.mesh(mx["case"]), cam.mesh(mx["cam"])
     movers[f"header_plugs_{p.plug_depth:g}mm"] = header_plugs(pl, p.plug_depth)
-    report["overlap_mm3"] = {n: {k: round(overlap(m, o), 2) for k, m in movers.items()} for n, o in others.items()}
+    # cable corridors (10 mm high, 16 mm wide, on the sheet) from the board to the neck opening
+    hole_front = NECK_HOLE[0][0] + NECK_HOLE[1]
+    back = min(pl.X(M2_Y[0]), pl.X(M2_Y[1]))
+    usb_y = pl.Y(M2_X[0]) + np.sign(pl.Y(M2_X[0])) * 9.0
+    corridors = box(hole_front - 6.0, back - 0.5, -8.0, 8.0, SHEET_TOP + 0.2, SHEET_TOP + 10.0) \
+        + box(hole_front - 6.0, back + 6.0, usb_y - 8.0, usb_y + 8.0, SHEET_TOP + 0.2, SHEET_TOP + 10.0)
+    if p.layout == "case_closed":
+        side = abs(pl.Y(M2_X[0])) + 9.0
+        front = max(pl.X(M2_Y[0]), pl.X(M2_Y[1]))
+        for sy in (1, -1):
+            corridors = corridors + box(hole_front - 6.0, front, sy * side - 6.0, sy * side + 6.0, SHEET_TOP + 0.2, SHEET_TOP + 10.0)
+    movers["cable_corridors"] = corridors
+    others_no_sheet = {n: o for n, o in others.items() if n != "bottom sheet (new)"}
+    report["overlap_mm3"] = {n: {k: round(overlap(m, o), 2) for k, m in movers.items()
+                                 if not (k == "cable_corridors" and n == "bottom sheet (new)")}
+                             for n, o in others.items()}
+    # the stock head and sheet already overlap by ~412 mm3 along the seam; report only what is new
+    stock = overlap(to_manifold(head), to_manifold(parts["head_bot_sheet"]))
+    report["head_vs_bottom_sheet_new_overlap_mm3"] = round(overlap(h, sheet_m) - stock, 2)
+    # every cable-tie slot sits on solid sheet
+    st = stretch(parts["head_bot_sheet"], p.stretch_at, E)
+    on = []
+    for x, y, along in tie_points(p, pl):
+        for k in (-3.5, 3.5):
+            q = (x, y + k) if along == "x" else (x + k, y)
+            on.append(abs(ray_first(st, [q[0], q[1], 130.0], [0, 0, -1]) - (130.0 - SHEET_TOP)) < 0.3)
+    report["cable_tie_points"] = [[round(x, 1), round(y, 1)] for x, y, _ in tie_points(p, pl)]
+    report["cable_tie_slots_on_solid_sheet"] = bool(all(on))
     report["fov_blocked_fraction"] = {
         "16:9 (86.7 x 55.8 deg)": round(fov_blocked([head_t] + eyes, origin, HFOV_HALF_169, VFOV_HALF_169), 4),
         "4:3 (70 x 55.8 deg)": round(fov_blocked([head_t] + eyes, origin, 35.2, VFOV_HALF_169), 4),
@@ -552,6 +623,10 @@ def main(argv=None):
     print(txt)
     (out / "build_report.json").write_text(txt + "\n")
     bad = [n for n, v in rep.get("overlap_mm3", {}).items() if max(v.values()) > 1.0]
+    if rep.get("head_vs_bottom_sheet_new_overlap_mm3", 0) > 1.0:
+        bad.append("head vs bottom sheet")
+    if rep.get("cable_tie_slots_on_solid_sheet") is False:
+        bad.append("cable-tie slot off the sheet")
     if bad:
         print("WARNING: overlaps with", bad, file=sys.stderr)
         return 1

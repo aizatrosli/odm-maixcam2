@@ -21,7 +21,12 @@
     "win_start": 12.0,
     "win_h_half": 45.0,
     "win_v_half": 31.0,
-    "switch_slot": true
+    "switch_slot": true,
+    "screw_tab": 2.5,
+    "tie_slot": [
+      3.2,
+      1.8
+    ]
   },
   "layout": "case_closed",
   "board_in_head": {
@@ -50,7 +55,7 @@
     },
     "head_bot_sheet_maixcam2": {
       "watertight": true,
-      "volume_cm3": 78.3,
+      "volume_cm3": 78.6,
       "stock_volume_cm3": 65.9
     }
   },
@@ -58,7 +63,8 @@
     "head (new)": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "bottom sheet (new)": {
       "board": 0.0,
@@ -68,49 +74,82 @@
     "head_roll_mount": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "head_yaw_to_roll": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "head_pitch_to_yaw": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "speaker_stand": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "flash_light_module": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "flash_reflector_interface": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "left_eye (moved)": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "right_eye (moved)": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     },
     "bulb (moved)": {
       "board": 0.0,
       "lens": 0.0,
-      "header_plugs_8mm": 0.0
+      "header_plugs_8mm": 0.0,
+      "cable_corridors": 0.0
     }
   },
+  "head_vs_bottom_sheet_new_overlap_mm3": 0.0,
+  "cable_tie_points": [
+    [
+      95.8,
+      0.0
+    ],
+    [
+      76.9,
+      0.0
+    ],
+    [
+      95.8,
+      -42.2
+    ],
+    [
+      113.4,
+      42.2
+    ],
+    [
+      113.4,
+      -42.2
+    ]
+  ],
+  "cable_tie_slots_on_solid_sheet": true,
   "fov_blocked_fraction": {
     "16:9 (86.7 x 55.8 deg)": 0.0,
     "4:3 (70 x 55.8 deg)": 0.0
