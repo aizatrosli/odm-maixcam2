@@ -17,7 +17,7 @@ def test_flavors_are_well_formed():
     for name, f in FLAVORS.items():
         assert f["env"] in train.PROFILES, name
         assert f["task"] in TASKS, name
-        assert f["randomization"] in {"strong", "stock", "none"}, name
+        assert f["randomization"] in {"extra", "strong", "stock", "none"}, name
     assert "follow_flat_backlash" in DEPLOYABLE
     assert "standing_flat" not in DEPLOYABLE
 
@@ -48,3 +48,25 @@ def test_list_flavors_needs_no_jax(capsys):
     out = capsys.readouterr().out
     for name in FLAVORS:
         assert name in out
+
+
+def test_noise_presets_apply_to_the_env_config():
+    from ml_collections import config_dict
+
+    def cfg():
+        return config_dict.create(
+            noise_config=config_dict.create(level=1.0, action_min_delay=0, action_max_delay=3, imu_max_delay=3),
+            push_config=config_dict.create(enable=True, interval_range=[5.0, 10.0], magnitude_range=[0.1, 1.5]),
+        )
+
+    c = cfg()
+    assert train.apply_noise(c, "stock")["noise_level"] == 1.0
+    assert c.push_config.magnitude_range == [0.1, 1.5]
+    c = cfg()
+    out = train.apply_noise(c, "extra")
+    assert out["noise_level"] == 1.5 and c.noise_config.action_max_delay == 4
+    assert c.push_config.magnitude_range == [0.1, 2.0] and c.push_config.interval_range == [3.0, 8.0]
+    c = cfg()
+    assert train.apply_noise(c, "extra", level=2.0)["noise_level"] == 2.0
+    for name, f in FLAVORS.items():
+        assert f.get("noise", "stock") in train.NOISE, name

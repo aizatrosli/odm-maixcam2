@@ -50,9 +50,27 @@ Open it in Colab from GitHub (File → Open notebook → GitHub → `aizatrosli/
 |---|---|---|---|
 | `follow_flat_backlash` (default, recommended) | FollowJoystick | flat, leg backlash | strong |
 | `follow_rough_backlash` | FollowJoystick | rough, leg backlash | strong |
+| `follow_noisy` | FollowJoystick | flat, leg backlash | extra, plus extra noise (below) |
+| `follow_rough_noisy` | FollowJoystick | rough, leg backlash | extra, plus extra noise |
 | `follow_flat` | FollowJoystick | flat | strong |
 | `stock_flat`, `stock_flat_backlash`, `stock_rough_backlash` | upstream Joystick | as named | stock |
 | `standing_flat` (experimental, 85-value obs, not runnable by `walk.py` yet) | upstream Standing | flat | stock |
+
+### More noise: `follow_noisy`
+
+The `follow_*` flavors already train with sensor noise, latency, pushes and randomized dynamics. `follow_noisy` turns all of these up, so the policy is sturdier on the real duck. The cost is slower learning and a slightly less precise gait in simulation. Give it about 1.5 times the steps.
+
+| | `follow_flat_backlash` | `follow_noisy` |
+|---|---|---|
+| sensor noise (gyro, accelerometer, gravity, joint angles and speeds) | ×1.0 | ×1.5 |
+| action latency, IMU latency | 0 to 2 steps (0 to 40 ms) | 0 to 3 steps (0 to 60 ms) |
+| pushes | 0.1 to 1.5 m/s every 5 to 10 s | 0.1 to 2.0 m/s every 3 to 8 s |
+| floor friction | 0.4 to 1.2 | 0.3 to 1.3 |
+| servo kp | ±20% | −30% to +25% |
+| calibration offsets | ±0.04 rad | ±0.06 rad |
+| torso extra mass | −150 to +250 g | −150 to +350 g |
+
+You can also mix them. `--noise extra` adds the noise preset to any flavor, `--randomization extra` widens the dynamics on any flavor, and `--noise_level 1.25` sets just the sensor noise scale. The values are in `odm_train/flavors.py` (`NOISE`) and `odm_train/randomize.py` (`RANGES_EXTRA`). The profile JSON records which ones a checkpoint used.
 
 ## Setup by hand (Linux PC with an NVIDIA GPU)
 

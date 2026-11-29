@@ -23,7 +23,7 @@ import json
 import os
 import re
 
-from odm_train.flavors import FLAVORS
+from odm_train.flavors import FLAVORS, NOISE
 from odm_train.profile import FOLLOW_PROFILE, STANDING_PROFILE, STOCK_RETRAIN_PROFILE, save_profile
 
 PROGRESS_FILE = "progress.json"
@@ -43,16 +43,35 @@ def read_progress(output_dir):
         return {"done_steps": 0}
 
 
-def make_env(flavor, env_name, task):
+def apply_noise(cfg, preset="stock", level=None):
+    """Sensor noise, latency and pushes from flavors.NOISE[preset]; ``level`` overrides the noise level."""
+    n = dict(NOISE[preset])
+    if level is not None:
+        n["level"] = level
+    nc = cfg.noise_config
+    for k in ("level", "action_max_delay", "imu_max_delay"):
+        if k in n:
+            nc[k] = n[k]
+    if "push_interval" in n:
+        cfg.push_config.interval_range = list(n["push_interval"])
+    if "push_magnitude" in n:
+        cfg.push_config.magnitude_range = list(n["push_magnitude"])
+    return dict(noise_level=float(nc.level), action_max_delay=int(nc.action_max_delay),
+                imu_max_delay=int(nc.imu_max_delay), push_magnitude=list(cfg.push_config.magnitude_range))
+
+
+def make_env(flavor, env_name, task, noise="stock", noise_level=None):
     if env_name == "follow":
         from odm_train import follow_env
 
         cfg = follow_env.default_config()
+        apply_noise(cfg, noise, noise_level)
         return cfg, follow_env.FollowJoystick(task=task, config=cfg), follow_env.FollowJoystick(task=task, config=cfg)
     if env_name == "joystick":
         from playground.open_duck_mini_v2 import joystick
 
         cfg = joystick.default_config()
+        apply_noise(cfg, noise, noise_level)
         return cfg, joystick.Joystick(task=task, config=cfg), joystick.Joystick(task=task, config=cfg)
     if env_name == "standing":
         from playground.open_duck_mini_v2 import standing
@@ -77,6 +96,7 @@ def build_runner(args):
     env_name = args.env or flavor["env"]
     task = args.task or flavor["task"]
     randomization = args.randomization or flavor["randomization"]
+    noise = args.noise or flavor.get("noise", "stock")
 
     class Runner(BaseRunner):
         def __init__(self):
@@ -86,18 +106,19 @@ def build_runner(args):
 
                 os.makedirs(args.jax_cache, exist_ok=True)
                 jax.config.update("jax_compilation_cache_dir", args.jax_cache)
-            self.env_config, self.env, self.eval_env = make_env(args.flavor, env_name, task)
+            self.env_config, self.env, self.eval_env = make_env(args.flavor, env_name, task, noise, args.noise_level)
             camera = None
             if args.camera_mass_g:
-                assert randomization == "strong", "--camera_mass_g needs --randomization strong"
+                assert randomization in ("strong", "extra"), "--camera_mass_g needs --randomization strong or extra"
                 from odm_train.randomize import camera_module
 
                 lo, hi = (float(v) for v in (args.camera_mass_g.split(",") * 2)[:2])
                 camera = camera_module(self.env.mj_model, args.camera_mount, (lo, hi))
-            if randomization == "strong":
-                from odm_train.randomize import domain_randomize_strong
+            if randomization in ("strong", "extra"):
+                from odm_train.randomize import RANGES, RANGES_EXTRA, domain_randomize_strong
 
-                self.randomizer = functools.partial(domain_randomize_strong, camera=camera)
+                ranges = RANGES_EXTRA if randomization == "extra" else RANGES
+                self.randomizer = functools.partial(domain_randomize_strong, camera=camera, ranges=ranges)
             elif randomization == "stock":
                 from playground.common import randomize
 
@@ -106,7 +127,7 @@ def build_runner(args):
                 self.randomizer = None
             self.action_size = self.env.action_size
             self.obs_size = int(self.env.observation_size["state"][0])
-            self.profile = dict(PROFILES[env_name], flavor=args.flavor, task=task)
+            self.profile = dict(PROFILES[env_name], flavor=args.flavor, task=task, randomization=randomization, noise=noise)
             if camera is not None:
                 self.profile["camera_mount"] = camera["mount"]
                 self.profile["camera_mass_g"] = [1000 * camera["mass_kg"][0], 1000 * camera["mass_kg"][1]]
@@ -117,7 +138,10 @@ def build_runner(args):
                 self.restore_checkpoint_path = latest_checkpoint(str(self.output_dir))
                 if self.restore_checkpoint_path:
                     self.done_before = read_progress(str(self.output_dir))["done_steps"]
-            print(f"Flavor {args.flavor}: env={env_name} task={task} randomization={randomization}")
+            nc = self.env_config.noise_config
+            print(f"Flavor {args.flavor}: env={env_name} task={task} randomization={randomization} noise={noise} "
+                  f"(level {nc.level}, action delay <{nc.action_max_delay}, imu delay <{nc.imu_max_delay}, "
+                  f"pushes {list(self.env_config.push_config.magnitude_range)} m/s)")
             print(f"Observation size: {self.obs_size} (the walking runtime expects 101)")
             if self.restore_checkpoint_path:
                 print(f"Resuming from {self.restore_checkpoint_path} ({self.done_before} steps already done)")
@@ -181,14 +205,19 @@ def main(argv=None):
     # overrides of the flavor's settings
     p.add_argument("--env", choices=["follow", "joystick", "standing"], default=None)
     p.add_argument("--task", default=None, help="flat_terrain, flat_terrain_backlash or rough_terrain_backlash")
-    p.add_argument("--randomization", choices=["strong", "stock", "none"], default=None)
+    p.add_argument("--randomization", choices=["extra", "strong", "stock", "none"], default=None)
+    p.add_argument("--noise", choices=sorted(NOISE), default=None,
+                   help="sensor noise / latency / push preset (flavors.NOISE); default from the flavor, else stock")
+    p.add_argument("--noise_level", type=float, default=None,
+                   help="scale every sensor noise (1.0 = stock, 1.5 = the extra preset)")
     p.add_argument("--camera_mass_g", default=None,
                    help="add the camera module's weight, random per env: 'LO,HI' or one value in grams (needs strong randomization)")
     p.add_argument("--camera_mount", choices=["head", "trunk"], default="head", help="where the camera module sits")
     args = p.parse_args(argv)
     if args.list_flavors:
         for name, f in FLAVORS.items():
-            print(f"{name:24s} env={f['env']:9s} task={f['task']:24s} randomization={f['randomization']}")
+            print(f"{name:24s} env={f['env']:9s} task={f['task']:24s} randomization={f['randomization']:7s} "
+                  f"noise={f.get('noise', 'stock')}")
         return
     build_runner(args).train()
 
