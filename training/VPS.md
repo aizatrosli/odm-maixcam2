@@ -12,7 +12,7 @@ This runs the walking-policy training on a rented Linux server with no GPU, and 
 ## Server
 
 - **CPU:** as many cores as you can get. Training speed grows roughly with physical cores. On 4 vCPUs it runs at about 1,000 steps/s, so 150M steps take about 2 days. On 16 to 32 dedicated cores, expect several times faster (estimated, not measured). Dedicated or "CPU-optimized" plans are worth it, because shared vCPUs are often throttled under constant load.
-- **RAM:** 8 GB minimum, 16 GB for 32+ cores (about 3.5 GB at 512 envs, more with more envs).
+- **RAM:** 16 GB is enough at any core count. Training uses about 3.5 GB on 4 cores (512 envs), 4 GB at 4,096 envs on 4 JAX devices, and 6 GB at 4,096 envs split over 64 devices (what `train_cpu.sh` picks on a 64-core server). The dashboard, TensorBoard and the simulator need about 2 to 3 GB more. Use 8 GB only for small servers.
 - **Disk:** 25 GB (the image takes about 10 GB once unpacked; checkpoints are 1 MB each).
 - Ubuntu 24.04 or Debian 12, x86_64.
 
@@ -31,7 +31,7 @@ mkdir -p work
 docker compose build          # 10 to 20 minutes
 ```
 
-Edit the `TRAIN_*` lines in `.env` if you want a different flavor, length, run name or camera weight. The defaults are `follow_flat_backlash`, 150M steps, the camera's 60 to 200 g on the head, saved under `work/runs/follow_cpu`.
+Edit the `TRAIN_*` lines in `.env` if you want a different flavor, length, run name or camera weight. `TRAIN_FLAVOR=follow_noisy` trains with more sensor noise, latency, pushes and wider randomization ([what changes](README.md#more-noise-follow_noisy)); give it about 1.5 times the steps. The defaults are `follow_flat_backlash`, 150M steps, the camera's 60 to 200 g on the head, saved under `work/runs/follow_cpu`.
 
 ## Start
 
