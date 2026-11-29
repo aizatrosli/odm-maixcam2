@@ -97,7 +97,9 @@ The script gives JAX one device per core so brax spreads the envs over all of th
 
 Measured on a 4-vCPU cloud VM (512 envs, 4 devices): about 6 minutes to compile and run the first eval, then 830 to 1,500 env steps per second including evals. That is about 1 to 1.5 days per 100M steps. It should scale roughly with physical cores, so a 32 to 64 core server is in the range of a few hours per 50M steps (an estimate, not measured). Watch `tensorboard --logdir ~/duck_runs` and run `sim_eval` on the newest checkpoint instead of waiting for the full 300M.
 
-With Docker (CPU image, `JAX=jax==0.8.0` in `.env`), the same script runs in the `sim` service; it copies Open_Duck_Playground to `/work` because the image's copy is read-only:
+On a rented server, use [VPS.md](VPS.md): Docker services for training that resume by themselves, plus a dashboard with a video of every checkpoint.
+
+With Docker (CPU image, `JAX=jax==0.8.0` in `.env`), the same script also runs as a one-off in the `sim` service; it copies Open_Duck_Playground to `/work` because the image's copy is read-only:
 
 ```bash
 docker compose run --rm sim /workspace/odm-maixcam2/training/train_cpu.sh \

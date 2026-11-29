@@ -7,6 +7,8 @@ One image runs the camera simulator, JupyterLab with live collaborative editing,
 | `lab` | JupyterLab 4.6 with `jupyter-collaboration`: everyone with the token edits the same notebooks live, with shared cursors | 8888 |
 | `sim` | the interactive simulator: 3D view, the MaixCAM2 image, live plots, sliders; plus a gamepad/keyboard page | 8080, 8081 |
 | `tensorboard` | training curves from `work/runs/` | 6006 |
+| `train` (profile `train`) | CPU policy training that resumes after restarts ([training/VPS.md](../training/VPS.md)) | |
+| `dashboard` | training progress, reward curve, a MuJoCo test and a video of every checkpoint | 8090 |
 | `pulsar2` (profile `convert`) | `tools/convert/convert_policy.sh` and `tools/bench_vit/build_vits.sh` without Docker-in-Docker | |
 
 Your checkout is mounted at `/workspace/odm-maixcam2`, so notebook and code edits in the lab land in your working tree. Outputs, datasets and caches go to `work/` (ignored by git).

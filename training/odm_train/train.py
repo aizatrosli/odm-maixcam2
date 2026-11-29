@@ -129,7 +129,8 @@ def build_runner(args):
             newest = max(glob.glob(f"{self.output_dir}/*_{step}.onnx"), key=os.path.getmtime)
             save_profile(newest, self.profile)
             with open(os.path.join(self.output_dir, PROGRESS_FILE), "w") as f:
-                json.dump({"done_steps": step, "flavor": args.flavor, "latest_onnx": os.path.basename(newest)}, f)
+                json.dump({"done_steps": step, "num_timesteps": args.num_timesteps, "flavor": args.flavor,
+                           "latest_onnx": os.path.basename(newest)}, f)
 
         def train(self):
             # Same as BaseRunner.train, plus --num_envs and resume step accounting.
