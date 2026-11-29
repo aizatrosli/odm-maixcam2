@@ -37,13 +37,13 @@ STOCK = "_stock"
 
 
 def checkpoints(run_dir):
-    """[(step, onnx path)] in step order."""
-    out = []
-    for p in glob.glob(os.path.join(run_dir, "*.onnx")):
+    """[(step, onnx path)] in step order. A resumed run saves its start step again; keep the newest."""
+    out = {}
+    for p in sorted(glob.glob(os.path.join(run_dir, "*.onnx"))):  # names start with the date
         m = CKPT.match(os.path.basename(p))
         if m:
-            out.append((int(m.group(1)), p))
-    return sorted(out)
+            out[int(m.group(1))] = p
+    return sorted(out.items())
 
 
 def ready(onnx):
