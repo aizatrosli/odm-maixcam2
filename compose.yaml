@@ -2,6 +2,7 @@
 #
 #   cp docker/.env.example .env      # set JUPYTER_TOKEN (and UID/GID if not 1000)
 #   docker compose up -d lab sim tensorboard          # notebooks :8888, interactive sim :8080 (+ gamepad page :8081)
+#   docker compose --profile train up -d train dashboard tensorboard   # CPU training, dashboard :8090 (training/VPS.md)
 #   docker compose run --rm sim python -m odm_train.camsim.follow_sim /opt/Open_Duck_Mini/BEST_WALK_ONNX_2.onnx --video /work/camsim/follow.mp4
 #   docker compose --profile convert run --rm pulsar2 /workspace/odm-maixcam2/tools/convert/convert_policy.sh /work/policy.onnx /work/obs.npy
 #
@@ -47,6 +48,46 @@ services:
     ports:
       - "${BIND:-127.0.0.1}:${SIM_PORT:-8080}:8080"
       - "${BIND:-127.0.0.1}:${PAD_PORT:-8081}:8081"
+    restart: unless-stopped
+
+  # Policy training on the CPU (training/train_cpu.sh), for a VPS or any machine without a GPU.
+  # Resumes from the newest checkpoint whenever it starts, so a crash or reboot loses at most one
+  # checkpoint interval. When the run is finished it stays up idle instead of restarting.
+  #   docker compose --profile train up -d train dashboard tensorboard
+  #   docker compose logs -f train
+  train:
+    <<: *duck
+    profiles: [train]
+    environment:
+      MUJOCO_GL: ${MUJOCO_GL:-}
+      TRAIN_FLAVOR: ${TRAIN_FLAVOR:-follow_flat_backlash}
+      TRAIN_STEPS: ${TRAIN_STEPS:-150000000}
+      TRAIN_RUN: ${TRAIN_RUN:-follow_cpu}
+      TRAIN_CAMERA_MASS_G: ${TRAIN_CAMERA_MASS_G-60,200}
+      TRAIN_ARGS: ${TRAIN_ARGS:-}
+      CPU_DEVICES: ${CPU_DEVICES:-}
+    command:
+      - bash
+      - -c
+      - |
+        /workspace/odm-maixcam2/training/train_cpu.sh --resume --flavor "$$TRAIN_FLAVOR" \
+          --num_timesteps "$$TRAIN_STEPS" --output_dir "/work/runs/$$TRAIN_RUN" \
+          $${TRAIN_CAMERA_MASS_G:+--camera_mass_g "$$TRAIN_CAMERA_MASS_G"} $$TRAIN_ARGS \
+          && { echo "Training finished: /work/runs/$$TRAIN_RUN"; exec sleep infinity; }
+    restart: unless-stopped
+
+  # Training dashboard (training/odm_train/watch.py): reward curve, progress and speed, and for
+  # every checkpoint a MuJoCo evaluation against the stock policy plus a follow-mode video.
+  dashboard:
+    <<: *duck
+    working_dir: /opt/Open_Duck_Playground
+    command: ["nice", "-n", "10", "python", "-m", "odm_train.watch", "--runs", "/work/runs"]
+    environment:
+      MUJOCO_GL: ${MUJOCO_GL:-}
+      TB_PORT: ${TB_PORT:-6006}
+      SIM_PORT: ${SIM_PORT:-8080}
+    ports:
+      - "${BIND:-127.0.0.1}:${DASH_PORT:-8090}:8090"
     restart: unless-stopped
 
   tensorboard:

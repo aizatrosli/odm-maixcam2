@@ -32,6 +32,18 @@ RANGES = dict(
     kp_scale=(0.8, 1.2),  # stock (0.9, 1.1); battery sag changes servo stiffness
 )
 
+# randomization "extra": wider again, for a sturdier (and slower to learn) policy
+RANGES_EXTRA = dict(
+    floor_friction=(0.3, 1.3),  # slippery tiles to rubber mats
+    frictionloss_scale=(0.7, 1.3),
+    armature_scale=(0.95, 1.2),
+    com_offset=0.07,
+    link_mass_scale=(0.85, 1.15),
+    torso_mass_add=(-0.15, 0.35),
+    qpos0_jitter=0.06,  # sloppier servo calibration
+    kp_scale=(0.7, 1.25),  # flat battery to fresh
+)
+
 
 def camera_module(mj_model, mount: str = "head", mass_g=(60.0, 200.0)) -> dict:
     """Where and how heavy the camera module is, for ``domain_randomize_strong(camera=...)``."""
@@ -74,12 +86,12 @@ def add_point_mass(mass, ipos, inertia, iquat, m, p):
     return M, c, inertia + mass * shift(d) + m * shift(r)
 
 
-def domain_randomize_strong(model: mjx.Model, rng: jax.Array, camera: Optional[dict] = None):
+def domain_randomize_strong(model: mjx.Model, rng: jax.Array, camera: Optional[dict] = None, ranges: Optional[dict] = None):
     dof_id = jp.array([i for i, fr in enumerate(model.dof_hasfrictionloss) if fr])
     jnt_id = model.dof_jntid[dof_id]
     dof_addr = jp.array([a for a in model.jnt_dofadr if a in dof_id])
     joint_addr = model.jnt_qposadr[jnt_id]
-    R = RANGES
+    R = ranges or RANGES
 
     @jax.vmap
     def rand(rng):

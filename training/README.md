@@ -50,9 +50,27 @@ Open it in Colab from GitHub (File → Open notebook → GitHub → `aizatrosli/
 |---|---|---|---|
 | `follow_flat_backlash` (default, recommended) | FollowJoystick | flat, leg backlash | strong |
 | `follow_rough_backlash` | FollowJoystick | rough, leg backlash | strong |
+| `follow_noisy` | FollowJoystick | flat, leg backlash | extra, plus extra noise (below) |
+| `follow_rough_noisy` | FollowJoystick | rough, leg backlash | extra, plus extra noise |
 | `follow_flat` | FollowJoystick | flat | strong |
 | `stock_flat`, `stock_flat_backlash`, `stock_rough_backlash` | upstream Joystick | as named | stock |
 | `standing_flat` (experimental, 85-value obs, not runnable by `walk.py` yet) | upstream Standing | flat | stock |
+
+### More noise: `follow_noisy`
+
+The `follow_*` flavors already train with sensor noise, latency, pushes and randomized dynamics. `follow_noisy` turns all of these up, so the policy is sturdier on the real duck. The cost is slower learning and a slightly less precise gait in simulation. Give it about 1.5 times the steps.
+
+| | `follow_flat_backlash` | `follow_noisy` |
+|---|---|---|
+| sensor noise (gyro, accelerometer, gravity, joint angles and speeds) | ×1.0 | ×1.5 |
+| action latency, IMU latency | 0 to 2 steps (0 to 40 ms) | 0 to 3 steps (0 to 60 ms) |
+| pushes | 0.1 to 1.5 m/s every 5 to 10 s | 0.1 to 2.0 m/s every 3 to 8 s |
+| floor friction | 0.4 to 1.2 | 0.3 to 1.3 |
+| servo kp | ±20% | −30% to +25% |
+| calibration offsets | ±0.04 rad | ±0.06 rad |
+| torso extra mass | −150 to +250 g | −150 to +350 g |
+
+You can also mix them. `--noise extra` adds the noise preset to any flavor, `--randomization extra` widens the dynamics on any flavor, and `--noise_level 1.25` sets just the sensor noise scale. The values are in `odm_train/flavors.py` (`NOISE`) and `odm_train/randomize.py` (`RANGES_EXTRA`). The profile JSON records which ones a checkpoint used.
 
 ## Setup by hand (Linux PC with an NVIDIA GPU)
 
@@ -80,6 +98,31 @@ tensorboard --logdir runs
 ```
 
 Expect a few hours on one recent GPU for 300M steps. Each checkpoint writes `<date>_<step>.onnx` and `.json`, and `progress.json` records the step count and newest ONNX.
+
+### On a CPU-only x86 server
+
+Training works without a GPU, just slowly. Install the same pins with the CPU JAX wheel (`jax==0.8.0` instead of `jax[cuda12]==0.8.0`, and `tensorflow-cpu` instead of `tensorflow`), then start it with [`train_cpu.sh`](train_cpu.sh):
+
+```bash
+pip install "jax==0.8.0" mujoco==3.3.7 mujoco-mjx==3.3.7 brax==0.13.0 playground==0.0.5 \
+  flax==0.12.0 orbax-checkpoint==0.12.8 ml-collections==1.1.0 tensorflow-cpu==2.21.0 tf2onnx==1.17.0 \
+  onnx==1.23.2 onnxruntime==1.31.1 tensorboardX==2.6.5 jaxtyping mediapy
+ODP_DIR=~/Open_Duck_Playground nohup ./training/train_cpu.sh --flavor follow_flat_backlash \
+  --camera_mass_g 60,200 --num_timesteps 150000000 --output_dir ~/duck_runs/follow_cpu > train.log 2>&1 &
+```
+
+The script gives JAX one device per core so brax spreads the envs over all of them (without it, one run uses about two cores), uses 64 envs per core, and keeps a compile cache. Use an absolute `--output_dir`, because the run starts in the Open_Duck_Playground folder. `--resume` continues after a stop. The PPO batch per update stays the same as on a GPU, so the result should match a GPU run of the same length.
+
+Measured on a 4-vCPU cloud VM (512 envs, 4 devices): about 6 minutes to compile and run the first eval, then 830 to 1,500 env steps per second including evals. That is about 1 to 1.5 days per 100M steps. It should scale roughly with physical cores, so a 32 to 64 core server is in the range of a few hours per 50M steps (an estimate, not measured). Watch `tensorboard --logdir ~/duck_runs` and run `sim_eval` on the newest checkpoint instead of waiting for the full 300M.
+
+On a rented server, use [VPS.md](VPS.md): Docker services for training that resume by themselves, plus a dashboard with a video of every checkpoint.
+
+With Docker (CPU image, `JAX=jax==0.8.0` in `.env`), the same script also runs as a one-off in the `sim` service; it copies Open_Duck_Playground to `/work` because the image's copy is read-only:
+
+```bash
+docker compose run --rm sim /workspace/odm-maixcam2/training/train_cpu.sh \
+  --flavor follow_flat_backlash --camera_mass_g 60,200 --output_dir /work/runs/follow_cpu
+```
 
 ### With the camera's weight
 
